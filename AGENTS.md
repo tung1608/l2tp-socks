@@ -58,7 +58,8 @@ Consequences:
   `.env`. Compose would pick it up from `.env` and leak it.
 
 **Connection sequence** (`entrypoint.sh`):
-1. charon, then `swanctl --initiate`: IKEv1, transport mode, udp/1701 only, `encap = yes`.
+1. charon, then `swanctl --initiate`: IKEv1, transport mode, udp/1701 only, `encap = yes`,
+   random local IKE/NAT-T ports. On failure, back off (see Restart safety) and `exit 1`.
 2. xl2tpd + pppd bring up `ppp0`.
 3. Add a `/32` route to the VPN server via eth0's gateway, then replace the default route with `ppp0`.
 4. Set DNS.
@@ -87,6 +88,12 @@ in the same change. Keep the two READMEs in sync.
   - pppd and xl2tpd only log to syslog, and the container has none. `logfile /proc/1/fd/1` and
     `xl2tpd -D` send their output to the container log.
   - Docker Desktop's NAT only forwards TCP/UDP, not raw ESP, so `encap = yes` (NAT-T on UDP 4500) is required.
+  - After a tunnel drop, Docker Desktop's NAT (behind the VM's `192.168.65.3`) can keep a dead
+    UDP flow for `:500 -> server:500`. Replies on it are lost while other source ports work, and
+    retries every few seconds keep the flow alive until Docker Desktop restarts. The VPN then
+    never came back. So charon uses `port = 0` / `port_nat_t = 0` (random ports per start,
+    `/etc/strongswan.d/zz-l2tp-socks.conf`). Diagnose with `conntrack -L` in a `--net=host`
+    container: the entry stays `[UNREPLIED]`.
   - Legacy servers need `modp1024`/3DES in the proposals, which are not in strongSwan's defaults.
 - **Alpine strongSwan 6:** use `swanctl` + `/usr/lib/strongswan/charon`, not `ipsec.conf`.
 - **Restart safety:**
@@ -94,6 +101,9 @@ in the same change. Keep the two READMEs in sync.
   - `lcp-echo-*` makes a dead tunnel actually drop `ppp0`.
   - On a bad login the entrypoint sleeps 120 s before exiting, and `Wait-Ready` runs
     `docker compose down`. Both avoid locking the AD account with repeated retries.
+  - On IKE failure the entrypoint backs off 0, 30, 60 … 600 s before exiting. The count of failures
+    in a row is kept in `/var/lib/l2tp-socks/ike-fails`, which survives `docker restart`, and is
+    reset after a successful IKE. Without it, an unreachable server got ~17,000 attempts in 10 days.
 - **DNS:** if the VPN pushes none, fall back to `1.1.1.1`/`8.8.8.8` *through the tunnel*.
   Docker's own DNS (127.0.0.11) asks Windows, and Proxifier with "Resolve hostnames through
   proxy" answers with fake `127.112.x.x` IPs. That broke every connection with SOCKS error 5.

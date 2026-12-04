@@ -193,7 +193,7 @@ vẫn lỗi, xem dòng về trình duyệt trong phần Xử lý sự cố.
 
 | Triệu chứng (dòng log / hiện tượng) | Nguyên nhân thường gặp → cách sửa |
 |---|---|
-| `initiate failed: CHILD_SA 'l2tp' not established` mà chỉ có các dòng `sending retransmit` | Không tới được server: sai `VPN_SERVER`, hoặc mạng của bạn chặn UDP 500/4500. Thử mạng khác / hỏi DevOps. |
+| `initiate failed: CHILD_SA 'l2tp' not established` mà chỉ có các dòng `sending retransmit` | Không tới được server: sai `VPN_SERVER`, hoặc mạng của bạn chặn UDP 500/4500. Thử mạng khác / hỏi DevOps. Container sẽ thử lại với khoảng chờ tăng dần (`IKE failed N time(s) in a row; retrying in …s`, tối đa 10 phút). Nếu trước đó vẫn chạy và chỉ hỏng sau một lần rớt: `.\vpn.cmd stop`, khởi động lại Docker Desktop, rồi `.\vpn.cmd start`. |
 | `AUTHENTICATION_FAILED`, `decryption failed` hoặc `invalid HASH` | Sai **PSK**. Chạy lại `.\vpn.cmd setup`. |
 | `NO_PROPOSAL_CHOSEN` | Server dùng bộ mã hóa không có trong danh sách của mình. Gửi log cho người đang bảo trì repo này (các proposal nằm trong `entrypoint.sh`). |
 | `ppp0 did not come up (check user/password)` | Sai username/password, hoặc tài khoản bị khóa (khi đó log có dòng `PAP/CHAP authentication failed`). Script đã tự dừng VPN giúp bạn; sửa bằng `.\vpn.cmd setup`. |

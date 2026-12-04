@@ -192,7 +192,7 @@ see the browser row in Troubleshooting.
 
 | Symptom (log line / behaviour) | Likely cause → fix |
 |---|---|
-| `initiate failed: CHILD_SA 'l2tp' not established` with only `sending retransmit` lines | Server unreachable: wrong `VPN_SERVER`, or UDP 500/4500 blocked by your network. Try another network / ask DevOps. |
+| `initiate failed: CHILD_SA 'l2tp' not established` with only `sending retransmit` lines | Server unreachable: wrong `VPN_SERVER`, or UDP 500/4500 blocked by your network. Try another network / ask DevOps. The container retries with growing pauses (`IKE failed N time(s) in a row; retrying in …s`, up to 10 min). If it worked before and stopped after a drop: `.\vpn.cmd stop`, restart Docker Desktop, then `.\vpn.cmd start`. |
 | `AUTHENTICATION_FAILED`, `decryption failed` or `invalid HASH` | Wrong **PSK**. Re-run `.\vpn.cmd setup`. |
 | `NO_PROPOSAL_CHOSEN` | Server uses ciphers not in our list. Send the log to whoever maintains this repo (proposals are in `entrypoint.sh`). |
 | `ppp0 did not come up (check user/password)` | Wrong username/password, or account locked (the log then shows `PAP/CHAP authentication failed`). The script stops the VPN for you; fix with `.\vpn.cmd setup`. |

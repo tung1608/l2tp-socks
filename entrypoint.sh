@@ -46,6 +46,16 @@ secrets {
 }
 EOF
 
+# Random local IKE and NAT-T ports, new on every start. After a tunnel drop, Docker Desktop's NAT
+# can keep a dead UDP flow for a fixed source port (500 -> server:500): the server's replies are
+# lost, and retries every few seconds keep that flow alive until Docker Desktop restarts.
+cat > /etc/strongswan.d/zz-l2tp-socks.conf <<EOF
+charon {
+  port = 0
+  port_nat_t = 0
+}
+EOF
+
 # --- L2TP + PPP
 mkdir -p /var/run/xl2tpd
 cat > /etc/xl2tpd/xl2tpd.conf <<EOF
@@ -75,9 +85,23 @@ chmod 600 /etc/ppp/options.l2tpd.client /etc/swanctl/swanctl.conf
 
 # --- Connect
 /usr/lib/strongswan/charon &
+CHARON_PID=$!
 sleep 2
 swanctl --load-all
-swanctl --initiate --child l2tp --timeout 30
+# Consecutive IKE failures; the file survives `docker restart` (same container filesystem)
+FAILS=/var/lib/l2tp-socks/ike-fails
+mkdir -p "${FAILS%/*}"
+if ! swanctl --initiate --child l2tp --timeout 30; then
+  # Back off so an unreachable server isn't hit every 30 s for days: 0, 30, 60, 120, 240, 480, 600 s
+  n=$(( $(cat "$FAILS" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$FAILS"
+  k=$n; [ "$k" -gt 7 ] && k=7
+  d=0; [ "$k" -gt 1 ] && d=$(( 15 << (k - 1) )); [ "$d" -gt 600 ] && d=600
+  echo "IKE failed $n time(s) in a row; retrying in ${d}s"
+  kill "$CHARON_PID" 2>/dev/null || true   # charon keeps retransmitting on its own otherwise
+  sleep "$d"
+  exit 1
+fi
+rm -f "$FAILS"
 
 # -D keeps xl2tpd in the foreground so its log reaches the container log; pppd logs there via "logfile"
 xl2tpd -D -c /etc/xl2tpd/xl2tpd.conf -C /var/run/xl2tpd/l2tp-control &
